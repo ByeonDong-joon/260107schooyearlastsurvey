@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>학년말 설문 - 우리 반 이야기</title>
+    <link rel="stylesheet" href="style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap"
+        rel="stylesheet">
+    <style>
+        .select-group {
+            display: flex;
+            gap: 12px;
+            justify-content: center;
+            margin: 20px 0;
+        }
+
+        .select-box {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .select-box label {
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: #374151;
+        }
+
+        .select-box select {
+            padding: 12px 24px;
+            font-size: 1.2rem;
+            font-weight: 700;
+            border: 2px solid #e5e7eb;
+            border-radius: 12px;
+            background: white;
+            cursor: pointer;
+            font-family: inherit;
+            min-width: 120px;
+            text-align: center;
+        }
+
+        .select-box select:focus {
+            outline: none;
+            border-color: #6366f1;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <div class="welcome-card">
+            <div class="logo">🎓</div>
+            <h1>우리 반 이야기</h1>
+            <p class="subtitle">학년말 특별 설문</p>
+
+            <!-- 1단계: 학년/반 선택 -->
+            <div id="roomSelectStep">
+                <div style="margin-top:24px;">
+                    <p style="font-size:1rem; font-weight:600; color:#374151; margin-bottom:16px;">
+                        🏫 학년과 반을 선택하세요
+                    </p>
+
+                    <div class="select-group">
+                        <div class="select-box">
+                            <label>학년</label>
+                            <select id="gradeSelect" onchange="updateClassOptions()">
+                                <option value="">선택</option>
+                                <option value="3">3학년</option>
+                                <option value="4">4학년</option>
+                                <option value="5">5학년</option>
+                                <option value="6">6학년</option>
+                            </select>
+                        </div>
+                        <div class="select-box">
+                            <label>반</label>
+                            <select id="classSelect" disabled>
+                                <option value="">선택</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <button class="submit-btn" onclick="confirmRoom()" style="margin-top:16px;">확인</button>
+                </div>
+            </div>
+
+            <!-- 2단계: 역할 선택 (초기에는 숨김) -->
+            <div id="roleStep" class="hidden">
+                <!-- 반 정보 표시 -->
+                <div id="roomInfoBadge"
+                    style="margin-bottom:20px; padding:16px 32px; background:linear-gradient(135deg, #6366f1, #8b5cf6); color:white; border-radius:12px; font-size:1.4rem; font-weight:700;">
+                    <!-- 동적으로 채워짐 -->
+                </div>
+
+                <div class="role-selection">
+                    <button class="role-btn teacher-btn" onclick="goToTeacher()">
+                        <span class="icon">👨‍🏫</span>
+                        <span class="label">선생님 입장</span>
+                    </button>
+                    <button class="role-btn student-btn" onclick="showStudentInput()">
+                        <span class="icon">🙋</span>
+                        <span class="label">학생 입장</span>
+                    </button>
+                </div>
+
+                <div id="studentInputArea" class="student-input-area hidden">
+                    <input type="text" id="studentName" placeholder="이름을 입력하세요" maxlength="10">
+                    <button class="submit-btn" onclick="goToStudent()">입장하기</button>
+                </div>
+
+                <button onclick="changeRoom()"
+                    style="margin-top:16px; padding:8px 16px; background:#f3f4f6; border:none; border-radius:8px; color:#6b7280; cursor:pointer; font-family:inherit;">
+                    ← 다시 선택
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+
+    <script>
+        let currentRoomCode = '';
+        let currentRoomName = '';
+
+        // 학년별 반 개수
+        const CLASS_COUNT = {
+            '3': 3,  // 3학년: 1,2,3반
+            '4': 2,  // 4학년: 1,2반
+            '5': 2,  // 5학년: 1,2반
+            '6': 2   // 6학년: 1,2반
+        };
+
+        // 학년 선택 시 반 옵션 업데이트
+        function updateClassOptions() {
+            const grade = document.getElementById('gradeSelect').value;
+            const classSelect = document.getElementById('classSelect');
+
+            // 초기화
+            classSelect.innerHTML = '<option value="">선택</option>';
+
+            if (!grade) {
+                classSelect.disabled = true;
+                return;
+            }
+
+            classSelect.disabled = false;
+            const count = CLASS_COUNT[grade];
+
+            for (let i = 1; i <= count; i++) {
+                const option = document.createElement('option');
+                option.value = i;
+                option.textContent = `${i}반`;
+                classSelect.appendChild(option);
+            }
+        }
+
+        // 학년/반 확인
+        function confirmRoom() {
+            const grade = document.getElementById('gradeSelect').value;
+            const classNum = document.getElementById('classSelect').value;
+
+            if (!grade) {
+                alert('학년을 선택해주세요!');
+                return;
+            }
+            if (!classNum) {
+                alert('반을 선택해주세요!');
+                return;
+            }
+
+            // 반 코드 생성 (예: 3학년 2반 → 0302)
+            currentRoomCode = `0${grade}0${classNum}`;
+            currentRoomName = `${grade}학년 ${classNum}반`;
+
+            // 세션스토리지에 저장
+            sessionStorage.setItem('roomCode', currentRoomCode);
+            sessionStorage.setItem('roomName', currentRoomName);
+
+            // UI 전환
+            document.getElementById('roomSelectStep').classList.add('hidden');
+            document.getElementById('roleStep').classList.remove('hidden');
+            document.getElementById('roomInfoBadge').textContent = `🏫 ${currentRoomName}`;
+        }
+
+        function changeRoom() {
+            document.getElementById('roomSelectStep').classList.remove('hidden');
+            document.getElementById('roleStep').classList.add('hidden');
+            document.getElementById('studentInputArea').classList.add('hidden');
+            document.getElementById('gradeSelect').value = '';
+            document.getElementById('classSelect').innerHTML = '<option value="">선택</option>';
+            document.getElementById('classSelect').disabled = true;
+        }
+
+        function goToTeacher() {
+            window.location.href = 'teacher.html';
+        }
+
+        function showStudentInput() {
+            document.getElementById('studentInputArea').classList.remove('hidden');
+            document.getElementById('studentName').focus();
+        }
+
+        function goToStudent() {
+            const name = document.getElementById('studentName').value.trim();
+            if (name) {
+                sessionStorage.setItem('studentName', name);
+                window.location.href = 'student.html';
+            } else {
+                alert('이름을 입력해주세요!');
+            }
+        }
+
+        // Enter 키 지원
+        document.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('studentName').addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') goToStudent();
+            });
+        });
+    </script>
+</body>
+
+</html>
